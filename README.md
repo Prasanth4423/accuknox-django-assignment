@@ -44,23 +44,29 @@ full 2 seconds:
 def sync_receiver(sender, instance, **kwargs):
     if instance.title != "SyncTest":
         return
-    print("  [receiver] started, sleeping for 2 seconds...")
+    print("Receiver: sleeping 2 seconds...")
     time.sleep(2)
-    print("  [receiver] finished")
+    print("Receiver: done")
 
 # caller
-print("[caller] before save()")
+print("Before save() : 0.0s")
 Book.objects.create(title="SyncTest", author=author)
-print("[caller] after save()")
+print("After save()  : 2.1s")
 ```
 
 Output:
 
 ```
-[caller] before save()        t=0.0s
-  [receiver] started, sleeping for 2 seconds...
-  [receiver] finished
-[caller] after save()         t=2.1s
+Question 1: Synchronous or asynchronous?
+Answer: Synchronous
+
+Before save() : 0.0s
+Receiver: sleeping 2 seconds...
+Receiver: done
+After save()  : 2.1s
+
+Receiver slept 2 seconds and save() waited for it.
+So signals run synchronously.
 ```
 
 The caller waited inside `save()` until the receiver finished, so the
@@ -84,19 +90,25 @@ def thread_receiver(sender, instance, **kwargs):
     if instance.title != "ThreadTest":
         return
     current = threading.current_thread()
-    print(f"  [receiver] thread name={current.name!r} id={threading.get_ident()}")
+    print(f"Receiver thread : {current.name} (id={threading.get_ident()})")
 
 # caller
 current = threading.current_thread()
-print(f"[caller]   thread name={current.name!r} id={threading.get_ident()}")
+print(f"Caller thread   : {current.name} (id={threading.get_ident()})")
 Book.objects.create(title="ThreadTest", author=author)
 ```
 
 Output:
 
 ```
-[caller]   thread name='MainThread' id=126437881680000
-  [receiver] thread name='MainThread' id=126437881680000
+Question 2: Same thread as the caller?
+Answer: Yes
+
+Caller thread   : MainThread (id=3376)
+Receiver thread : MainThread (id=3376)
+
+Same thread name and id in both.
+So signals run in the caller's thread.
 ```
 
 Same thread name and same thread id, so the receiver ran in the
@@ -126,7 +138,6 @@ def transaction_receiver(sender, instance, **kwargs):
     if instance.title != "TxTest":
         return
     SignalLog.objects.create(message=f"Log for {instance.title}")
-    print("  [receiver] created a SignalLog row")
 
 # caller
 try:
@@ -143,11 +154,14 @@ print(SignalLog.objects.count())                    # 0
 Output:
 
 ```
-[caller] before: TxTest books=0, logs=0
-  [receiver] created a SignalLog row
-[caller] book created, now raising to force rollback...
-[caller] transaction rolled back
-[caller] after:  TxTest books=0, logs=0
+Question 3: Same database transaction as the caller?
+Answer: Yes
+
+Before rollback: books=0, logs=0
+After rollback : books=0, logs=0
+
+Book and receiver's log row both disappeared.
+So signals run in the caller's transaction.
 ```
 
 Both the `Book` and the receiver's `SignalLog` row were rolled back, so
@@ -177,11 +191,9 @@ class Rectangle:
 Demo output:
 
 ```
-rect = Rectangle(length=10, width=5)
-Iterating over rect:
-  {'length': 10}
-  {'width': 5}
-list(rect) = [{'length': 10}, {'width': 5}]
+Rectangle class:
+{'length': 10}
+{'width': 5}
 ```
 
 `__iter__` is a generator function (it uses `yield`), which makes every
